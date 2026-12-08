@@ -150,7 +150,7 @@ The processor includes deterministic rules so the system can be demonstrated rel
 
 - Docker Desktop
 - Python 3.11+
-- Node.js 20+
+- Node.js 24 LTS (used by CI and Docker)
 
 ### Run the full system
 
@@ -217,7 +217,7 @@ python -m app.worker
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -309,11 +309,11 @@ The tests intentionally favor behavior over implementation details, so they act 
 If this project were taken beyond MVP, the next steps would be:
 
 - Replace the PostgreSQL queue implementation with AWS SQS
-- Introduce webhook delivery for downstream payment status notifications
+- Validate authorized webhook receivers and production delivery operations
 - Add observability integrations such as OpenTelemetry traces and metrics
 - Expand the dashboard with charts, search, pagination, and audit drill-down
-- Add contract tests and end-to-end browser tests
-- Support multiple event types beyond `payment.created`
+- Extend the existing contract and browser suites as new features are added
+- Extend the currently supported payment lifecycle event types
 
 ## Suggested review entry points
 
@@ -392,15 +392,17 @@ Keep backups encrypted outside the repository and verify restores separately.
 Historical ownership assignment is a separate, explicitly approved operation.
 The migration never guesses a merchant from an email or reference.
 
-## Required validation for subsequent features
+## Provider and webhook safety requirements
 
 The Stripe commit must preserve a logical payment's idempotency across retries
 and reconcile uncertain provider responses against the existing PaymentIntent.
-Real payments must remain disabled until those behaviors are verified.
+Live payments remain explicitly disabled; test validation does not authorize enabling them.
 
 The webhook commit must integrate authenticated encryption of signing secrets,
 prevent SSRF including private destinations and DNS/redirect bypasses, and
-verify isolation between merchants. These features are outside this candidate.
+verify isolation between merchants. The outgoing webhook implementation and
+its regression suites cover these requirements; production interoperability
+still requires separate authorized validation.
 
 ## Credential handling
 
@@ -799,7 +801,24 @@ The dispatcher is opt-in (`WEBHOOK_WORKER_ENABLED=false` by default), using
 The API and webhook worker receive the external keyring as a readonly runtime
 secret; the financial worker, frontend and database do not. Without the optional
 keyring, existing payments/authentication continue; webhook mutation/delivery
-fails closed. Enqueue does not need decryption. Backend JSON assets are excluded
+fails closed. Enqueue does not need decryption.
+
+After the explicitly approved database setup and external keyring provisioning,
+start the optional dispatcher from the repository root:
+
+```bash
+docker compose --profile webhooks up -d --build backend worker frontend webhook-worker
+```
+
+For local execution from backend with the same external configuration:
+
+```bash
+WEBHOOK_WORKER_ENABLED=true python -m app.webhook_worker
+```
+
+Neither command performs migrations or credential provisioning. The Compose
+profile enables only the independent outgoing dispatcher; it does not enable
+Stripe live mode. Backend JSON assets are excluded
 from build contexts to keep keyrings out; the application needs no bundled JSON
 assets. Network egress rules remain an additional deployment responsibility.
 
@@ -831,7 +850,7 @@ Real TLS tests use synthetic certificates over a local AF_UNIX socketpair. The
 existing authentication, simulator and Stripe suites must pass with zero skipped
 PostgreSQL cases in the configured regression. Production TLS/proxy/egress and
 real receiver interoperability require their own authorized deployment validation.
-The administration frontend remains block B; the banking UI redesign is later.
+The administration frontend is described below; the banking UI redesign is later.
 
 The backend image pins patched bootstrap tools pip 26.2.0 and setuptools 84.1.0;
 the prior base-image versions had known audit findings. This does not change
@@ -877,3 +896,96 @@ broken compatibility; no dependency was changed merely to suppress warnings.
 These are distinct from the known pip/setuptools image findings, which were
 patched and audited. Warnings must remain visible; CI still requires zero
 skipped PostgreSQL cases and must fail on actual test or compatibility errors.
+
+
+## Webhook dashboard administration
+
+The authenticated **Webhooks** workspace reuses the dashboard session and CSRF
+client. It contains no merchant API key, AES keyring or provider credential.
+
+1. Register a public HTTPS receiver and select payment.completed and/or
+   payment.failed. Its URL is immutable: register a replacement endpoint when
+   changing destinations. Subscription edits affect future events only.
+2. Securely configure the receiver with the one-time signing secret, acknowledge
+   that setup, then activate the version and separately enable the endpoint.
+   Closing the dialog, changing workspace or losing the session discards the
+   one-time view and its state. JavaScript cannot guarantee immediate memory
+   erasure after releasing references. PulsePay does not persist it in browser
+   storage or retrieve it later. Explicit Copy uses the system clipboard, which
+   the operator must clear; browser extensions and a compromised browser remain
+   outside this application's protection.
+3. Prepare rotation while the active key continues signing. Activate only after
+   configuring the receiver, choosing normal 24-hour overlap or confirmed
+   emergency revocation without overlap. A lost pending credential must be
+   explicitly replaced. Mutations never retry automatically. An uncertain
+   activation is reconciled from the server's active-version metadata.
+4. Pause/resume with confirmation. Pausing cannot recall an in-flight request.
+   Paused receivers do not acquire subscriptions retroactively; previously
+   queued evidence stays retained. Missing external encryption keys and unsafe
+   destinations require operator review before resuming eligible deliveries.
+5. Inspect paginated deliveries and attempts. Acknowledged means HTTP 2xx, not
+   proof of receiver business processing. Unconfirmed delivery may already have
+   been processed: deduplicate the signed event ID. Manual retries preserve the
+   same body and event, never re-charge a payment, require a 30-second cooldown
+   and stop at 20 total attempts. Historical quarantined records are not replayed.
+
+Read failures retain the last confirmed data and retry sequentially; changing
+pages/resources cancels obsolete reads. Merchant changes unmount all workspace
+state. Secrets are masked by default, dialogs use native keyboard focus
+containment, and delivery tables scroll within their region on narrow screens.
+No global visual redesign or incoming Stripe webhook handler is included.
+
+### Integrated checks
+
+Use only explicitly configured disposable PostgreSQL databases for the backend
+and browser suites (including the separate restore database described above).
+The browser fixture creates/drops its own generated schema, uses external
+synthetic AES material, fake Stripe and in-memory signed webhook receivers; it
+never contacts a real destination. Its two delivery workers exercise the actual
+repository, service, fencing and HMAC protocol. Secret-view tests disable traces, automatic DOM failure snapshots
+and automatic screenshots; explicit desktop/mobile captures occur after closure.
+
+With TEST_POSTGRES_URL, TEST_BACKUP_POSTGRES_URL and the PostgreSQL 16
+dump/restore tools configured as above, run from the repository root:
+
+```bash
+backend/.venv/bin/python -m pytest
+cd frontend
+npm ci
+npm run build
+npm audit --audit-level=high
+E2E_PYTHON=../backend/.venv/bin/python npm run test:e2e
+```
+
+The browser command additionally requires E2E_POSTGRES_URL for the explicitly
+disposable test database and a Playwright Chromium installation
+(`npx playwright install chromium`), or E2E_BROWSER_CHANNEL=chrome for a local
+Chrome installation. Install browsers only with authorization for those public
+downloads. CI installs Chromium and rejects skipped backend database cases. The browser suite includes
+both the existing authentication/Stripe scenarios and webhook administration,
+CSRF, merchant isolation, rotation, lost responses, retries and mobile/keyboard.
+
+From the repository root, the permanent Docker check is:
+
+```bash
+python .github/scripts/verify_docker_contexts.py --report-dir /tmp/pulsepay-docker-check
+```
+
+It validates Compose with synthetic external files without starting services,
+imports both workers in the shared backend image, and builds both real images
+with synthetic sensitive
+canaries, checks required files, scans exported final filesystems and runs
+network-disabled backend image tests. It uses public package downloads only and
+removes its own containers/tags, preserving other Docker resources. Docker CI
+also audits the exact Python image package versions. The existing frontend job
+audits the same lockfile used by its image. Do not mount real credentials into
+these checks. No stack, persistent migration or external receiver is started.
+
+Before publication: review the separate frontend/validation diff, authorize its
+commit, fetch main without altering the original working directory, verify the
+merge base/conflicts, publish only feat/secure-webhooks and open a PR. Require
+Backend tests (zero skips), Frontend build/audit, Browser integration and Docker
+context/image security. Remote checks have not run until that authorized push;
+passing local checks does not substitute for the PR run. Never merge or deploy
+automatically. Production HTTPS/cookies, network egress enforcement and the
+separate legacy plaintext cleanup runbook still require operational validation.

@@ -602,3 +602,31 @@ button:focus-visible, .table-wrapper:focus-visible { outline: 3px solid var(--ac
 .session-error button { padding: 0.9rem 1.25rem; border: 0; border-radius: 999px; background: var(--text-strong); color: white; }
 
 .live-dot.updates-paused { background: var(--warning); animation: none; }
+
+/* Webhook administration reuses the existing panels, forms and palette. */
+.workspace-nav { display: flex; flex-wrap: wrap; gap: .75rem; padding-bottom: 0; }
+.workspace-nav button, .webhook-workspace button, .webhook-secret-dialog button {
+  border: 1px solid var(--panel-border); border-radius: 12px; padding: .7rem 1rem;
+  color: var(--text-strong); background: white; font-weight: 600;
+}
+.workspace-nav button[aria-current], .webhook-workspace button[type="submit"] { background: var(--text-strong); color: white; }
+.webhook-workspace { display: grid; gap: 1rem; }
+.webhook-workspace button:disabled, .webhook-secret-dialog button:disabled { opacity: .6; cursor: not-allowed; }
+.webhook-form { margin-top: 1rem; }
+.webhook-form fieldset { border: 1px solid var(--panel-border); border-radius: 12px; min-width: 0; }
+.webhook-form .check-label, .check-label { display: flex; gap: .65rem; align-items: flex-start; margin: .8rem 0; }
+.check-label input { width: auto; margin: .2rem 0 0; flex-shrink: 0; }
+.webhook-endpoint-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 1rem; }
+.webhook-endpoint-list li { padding: 1rem; border: 1px solid var(--panel-border); border-radius: 16px; overflow-wrap: anywhere; }
+.webhook-endpoint-list li.selected { border-color: var(--accent); }
+.webhook-workspace .reference-button { padding: .3rem 0; border: 0; background: transparent; }
+.webhook-actions { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin: 1rem 0; }
+.webhook-table { min-width: 940px; }
+.webhook-table td { vertical-align: top; }
+.webhook-table .provider-reference { max-width: 24rem; }
+.webhook-secret-dialog { width: min(94vw, 660px); max-height: 90dvh; overflow-y: auto; color: var(--text-strong); background: #fff; }
+.webhook-secret-dialog::backdrop { background: rgba(17, 32, 46, .65); }
+.secret-field { display: grid; gap: .5rem; margin: 1rem 0; }
+.secret-field input, .secret-field select { min-width: 0; width: 100%; padding: .8rem; font: inherit; border: 1px solid var(--panel-border); border-radius: 12px; }
+.webhook-secret-dialog code { overflow-wrap: anywhere; }
+@media (max-width: 720px) { .webhook-actions > button { flex-grow: 1; } .webhook-secret-dialog { padding: 1rem; } }

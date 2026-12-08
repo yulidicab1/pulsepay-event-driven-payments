@@ -31,3 +31,6 @@
 **/*.json
 **/*.json5
 **/*keyring*
+
+# External keyrings and secret configuration must never enter a build.
+**/secrets.*
