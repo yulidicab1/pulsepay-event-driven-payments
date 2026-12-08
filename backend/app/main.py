@@ -11,6 +11,9 @@ from app.core.config import settings
 from app.core.logging import configure_logging, get_logger, log_event
 from app.db.base import *  # noqa: F403
 from app.services.auth_service import AuthError
+from app.services.webhook_endpoint_service import WebhookError
+from app.core.secret_cipher import SecretCipherError
+from app.services.webhook_target import UnsafeWebhookTarget
 
 
 @asynccontextmanager
@@ -30,6 +33,21 @@ app.add_middleware(
     allow_headers=["Content-Type", "Authorization", "X-CSRF-Token", "Idempotency-Key", "X-Admin-Token"],
 )
 app.include_router(api_router)
+
+
+@app.exception_handler(WebhookError)
+async def webhook_error(_: Request, exc: WebhookError):
+    return JSONResponse({"detail": str(exc)}, status_code=exc.status_code, headers={"Cache-Control": "no-store"})
+
+
+@app.exception_handler(SecretCipherError)
+async def webhook_key_error(_: Request, exc: SecretCipherError):
+    return JSONResponse({"detail": "Webhook signing configuration is unavailable."}, status_code=503, headers={"Cache-Control": "no-store"})
+
+
+@app.exception_handler(UnsafeWebhookTarget)
+async def unsafe_webhook_target(_: Request, exc: UnsafeWebhookTarget):
+    return JSONResponse({"detail": "Webhook target is not permitted."}, status_code=422, headers={"Cache-Control": "no-store"})
 
 
 @app.exception_handler(AuthError)

@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal
@@ -70,7 +71,8 @@ class PaymentRepository(ABC):
     @abstractmethod
     def finish_provider_operation(self, operation: ProviderOperation, *, state: str,
                                   provider_status: str | None = None, provider_reference: str | None = None,
-                                  reason: str | None = None, retry_delay_seconds: int = 30) -> bool:
+                                  reason: str | None = None, retry_delay_seconds: int = 30,
+                                  on_terminal: Callable[[Payment], None] | None = None) -> bool:
         raise NotImplementedError
 
     @abstractmethod
@@ -200,7 +202,8 @@ class SqlAlchemyPaymentRepository(PaymentRepository):
 
     def finish_provider_operation(self, operation: ProviderOperation, *, state: str,
                                   provider_status: str | None = None, provider_reference: str | None = None,
-                                  reason: str | None = None, retry_delay_seconds: int = 30) -> bool:
+                                  reason: str | None = None, retry_delay_seconds: int = 30,
+                                  on_terminal: Callable[[Payment], None] | None = None) -> bool:
         if self.session.in_transaction():
             raise RuntimeError("Provider results require an idle transaction.")
         if state not in {"succeeded", "failed", "pending", "requires_action", "unknown", "review_required"}:
@@ -239,6 +242,8 @@ class SqlAlchemyPaymentRepository(PaymentRepository):
             ).values(status=event_status, last_error=reason,
                      available_at=payment.provider_next_attempt_at or now))
             self.session.flush()
+            if on_terminal is not None and state in {"succeeded", "failed"}:
+                on_terminal(payment)
             return True
 
     def list_payments(self, merchant_id: UUID) -> list[Payment]:

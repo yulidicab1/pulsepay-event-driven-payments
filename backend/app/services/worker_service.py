@@ -37,10 +37,12 @@ class PaymentWorkerService:
         stripe_account_id: str | None = None,
         stripe_lease_seconds: int = 120,
         stripe_retry_delay_seconds: int = 30,
+        webhook_enqueuer=None,
     ) -> None:
         self.payment_repository = payment_repository
         self.queue_consumer = queue_consumer
         self.processor = processor or PaymentProcessor()
+        self.webhook_enqueuer = webhook_enqueuer
         if stripe_processor is not None and stripe_account_id is None:
             raise ValueError("Stripe processing requires an explicit account.")
         self.stripe_processor = stripe_processor
@@ -66,7 +68,8 @@ class PaymentWorkerService:
                 applied = self.payment_repository.finish_provider_operation(operation,
                     state=decision.state, provider_status=decision.provider_status,
                     provider_reference=decision.provider_reference, reason=decision.reason,
-                    retry_delay_seconds=self.stripe_retry_delay_seconds)
+                    retry_delay_seconds=self.stripe_retry_delay_seconds,
+                    on_terminal=self.webhook_enqueuer.enqueue_payment if self.webhook_enqueuer else None)
             except IntegrityError as exc:
                 if getattr(getattr(exc.orig, "diag", None), "constraint_name", None) != "uq_payment_provider_reference":
                     raise
@@ -119,6 +122,7 @@ class PaymentWorkerService:
                 payment.status = PaymentStatus.COMPLETED
                 payment.failure_reason = None
                 self.queue_consumer.mark_completed(message.id)
+                if self.webhook_enqueuer: self.webhook_enqueuer.enqueue_payment(payment)
                 completed += 1
                 log_event(
                     logger,
@@ -153,6 +157,7 @@ class PaymentWorkerService:
 
             payment.status = PaymentStatus.FAILED
             self.queue_consumer.mark_failed(message.id, last_error=decision.reason or "Payment processing failed")
+            if self.webhook_enqueuer: self.webhook_enqueuer.enqueue_payment(payment)
             failed += 1
             log_event(
                 logger,

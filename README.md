@@ -678,3 +678,202 @@ validation and freshness indicators; and consistent state language. Pagination,
 larger data volumes and broader assistive-technology checks need their own design
 and acceptance criteria. Visual changes must preserve authentication, CSRF,
 merchant isolation, idempotency, worker fencing and reconciliation semantics.
+
+
+## Secure outgoing webhooks — backend block A
+
+The webhook API is merchant-scoped under `/api/v1/webhook-endpoints`. It uses
+the existing dashboard session/Origin/CSRF or integration Bearer authentication.
+Foreign endpoint, delivery and attempt identifiers return 404. Mutation routes
+are POST; ordinary responses expose neither keys nor ciphertext. Endpoints are
+created disabled. A signing secret is generated on the server and revealed once.
+
+Management operations: create/list/read endpoints; POST `/{id}/settings` with
+`enabled` and optional `event_types`; POST `/{id}/rotate` to prepare a pending
+credential; POST `/{id}/activate` with its `version` and bounded `overlap_seconds`.
+An existing pending credential requires explicit `replace_pending: true`; its
+old value is never returned. Activate after configuring the receiver, then
+enable the endpoint. URL changes create another endpoint; no destructive delete
+route is provided. Delivery history is GET `/{id}/deliveries`, attempts are GET
+`/deliveries/{id}/attempts`, with limit/offset bounds. POST
+`/deliveries/{id}/retry` retries eligible failed deliveries after a cooldown.
+
+Supported events are `payment.completed` and `payment.failed`; an empty
+subscription list selects these supported events. Financial uncertainty or
+manual review in Stripe never becomes a failure notification. Public payloads
+reuse the safe provider projection and processing-note allowlist. No customer
+email, provider account, idempotency key, execution token or lease is emitted.
+
+### Persistence and transaction boundary
+
+The four webhook tables have separate purposes: endpoints; versioned encrypted
+HMAC credentials; immutable delivery outbox; and numbered attempt evidence. Key
+rows support overlapping/recoverable rotation without overwriting an old secret.
+Attempt rows retain unknown and failed outcomes across restarts. Master AES keys
+are never columns or rows. Composite foreign keys enforce merchant/endpoint/pay
+associations, and unique(endpoint_id,event_id) prevents duplicate enqueue.
+
+The terminal payment update and outbox insert commit together. The simulator
+uses its existing transaction. Stripe's finish operation has one optional
+`on_terminal` callback inside its existing fenced result transaction; it performs
+only database work. Gateway parameters, provider idempotency, leases and state
+transitions remain unchanged. HTTP delivery uses an independent worker/process,
+so receiver failures cannot roll back a committed financial result.
+
+Every logical terminal event has a stable UUIDv5 of namespace
+`dd073fd0-1c98-5b49-a80b-095128f634b8` and name
+`v1/{merchant_id}/{payment_id}/{event_type}`. The first outbox insert freezes its
+JSON body and occurrence time. Retries reuse both. Delivery attempts claim and
+commit a token/lease before HTTP; no SQL transaction is held during DNS, TLS or
+HTTP. Only the matching unexpired token applies a result. Expired attempts are
+retained as UNKNOWN and can be reclaimed. A late response cannot overwrite a
+newer attempt. No cross-endpoint ordering or exactly-once effect is promised.
+
+The default budget is eight automatic attempts within 24 hours, exponential
+backoff with jitter and bounded Retry-After. Network uncertainty, 408, 429 and
+5xx are retried; redirects are refused and other 4xx are terminal. Unsafe
+destinations/key failures pause delivery for explicit configuration recovery.
+A manual retry keeps event/body identity and preserves the monotonic attempt
+count; at most 20 total attempts are allowed. A 2xx means acknowledged delivery,
+not independent proof of the receiver's business effect.
+
+### Encryption and rotation
+
+Provision `WEBHOOK_KEYRING_FILE` externally. Its JSON has `active_key_id` and
+`keys` mapping IDs to Base64-encoded independent random 32-byte AES keys. No real
+key material belongs in this repository, frontend, Docker context, environment
+example, log or database. New envelopes use AES-256-GCM and a fresh random
+96-bit nonce; `(encryption_key_id,nonce)` is unique. Configuration, RNG or tag
+failures never fall back to plaintext. The existing AAD is exactly
+`b"PulsePay/webhook-secret/v1\0" + encryption_key_id.encode("ascii") + b"\0"
++ merchant_id.bytes + endpoint_id.bytes`. Authenticated plaintext additionally
+binds the signing-key version UUID, preventing envelope swaps within an endpoint.
+
+AES rotation and HMAC rotation are independent. First distribute a keyring
+containing old and new AES versions and restart every dispatcher; then activate
+the new write key and recipher in bounded maintenance batches. Keep old AES
+versions until all live rows and retained backups have a verified recovery path.
+Back up the keyring securely and separately: a DB backup alone cannot restore
+encrypted secrets. Never reuse a retired key's material under another ID.
+
+HMAC rotation prepares a pending random 256-bit secret and reveals it once.
+Activation follows receiver configuration. The previous HMAC key can overlap
+for at most 24 hours; both signatures are sent while its grace is valid.
+`overlap_seconds: 0` immediately retires old credentials for future attempts.
+Requests already in flight cannot be recalled. A compromised key must also be
+revoked by the receiver; ordinary grace is inappropriate for compromise.
+
+### Receiver contract
+
+`X-PulsePay-Signature: t=<unix_seconds>,v1=<hex_sha256>[,v1=<previous_signature>]`
+`X-PulsePay-Timestamp` repeats the timestamp and `X-PulsePay-Event-Id` repeats
+the signed JSON `id`. HMAC covers `timestamp.encode("ascii") + b"." + raw_body`.
+Use the exact received bytes; parsing and reserializing JSON changes signatures.
+The event ID is authenticated in that body and must match its separate header.
+Timestamp and signature are generated for each attempt; the event stays stable.
+
+`app.services.webhook_signing.verify_signature` demonstrates constant-time
+comparison, strict header/ID parsing and a maximum five-minute freshness window
+including future timestamps. Receivers must additionally deduplicate event_id
+durably, preferably in their business transaction, and return 2xx after durable
+receipt. Keep deduplication through all retries/manual replays; the five-minute
+signature window does not replace it. A timeout may happen after a receiver
+processed the event: this protocol provides at-least-once delivery. It is the
+PulsePay v1 protocol; it does not claim Standard Webhooks header compatibility.
+
+### Transport and Docker
+
+Only canonical HTTPS DNS hosts on port 443 are accepted. Userinfo, IP literals,
+query strings, fragments and alternative numeric host representations are
+rejected. All addresses returned by bounded A/AAAA resolution must be public,
+including checks for special ranges and IPv6 transition encodings. Each attempt
+resolves afresh; its socket connects only to a validated numeric address, with
+no second DNS lookup, while retaining the original Host/SNI and strict TLS
+certificate verification. Redirects, inherited proxies, netrc and ambient
+authentication are not used. Resolution and every stream operation share a
+monotonic total deadline; response bodies are not consumed and headers/requests
+are bounded. Only fixed error codes and HTTP status are retained.
+
+The dispatcher is opt-in (`WEBHOOK_WORKER_ENABLED=false` by default), using
+`python -m app.webhook_worker`. Compose adds the explicit `webhooks` profile.
+The API and webhook worker receive the external keyring as a readonly runtime
+secret; the financial worker, frontend and database do not. Without the optional
+keyring, existing payments/authentication continue; webhook mutation/delivery
+fails closed. Enqueue does not need decryption. Backend JSON assets are excluded
+from build contexts to keep keyrings out; the application needs no bundled JSON
+assets. Network egress rules remain an additional deployment responsibility.
+
+### Migration and verified recovery
+
+`w001_secure_webhooks` follows `s002_stripe_execution_leases`; published migrations
+are unchanged. It creates the secure schema or expands the recognized original
+webhook shape on that current revision. Original legacy deliveries/status/payload
+are preserved with contract_version=0 and paused; no historical payments are
+assigned owners/providers and no historical webhook is automatically replayed.
+Unknown shapes and old unpublished Alembic branches require an approved recovery
+plan; never stamp them forward. SQL triggers prohibit deleting/truncating evidence
+or changing event, endpoint or attempt identities. Downgrade refuses data loss.
+
+`python -m app.webhook_secrets {legacy,reencrypt}` is dry-run by default, with
+`--after <uuid>`/`--batch-size` for resumable batches. Applying requires an external
+`--backup-manifest` matching the database/schema, backup file SHA-256 and a
+`restore_verified: true` attestation from an independently completed restore.
+The command checks that manifest; the operator must actually verify the restore.
+It never runs on startup. It authenticates each new envelope before committing.
+The legacy secret column is not mapped/published and remains unchanged until
+a separately approved cleanup; keeping that plaintext column/backups is a
+temporary residual risk. Weak legacy secrets are preserved retired for recovery.
+No delivery falls back to reading the plaintext column.
+
+Tests use only synthetic keys, fake receivers/sockets and an explicitly disposable
+PostgreSQL database, including pg_dump/pg_restore and crash/rotation recovery.
+Real TLS tests use synthetic certificates over a local AF_UNIX socketpair. The
+existing authentication, simulator and Stripe suites must pass with zero skipped
+PostgreSQL cases in the configured regression. Production TLS/proxy/egress and
+real receiver interoperability require their own authorized deployment validation.
+The administration frontend remains block B; the banking UI redesign is later.
+
+The backend image pins patched bootstrap tools pip 26.2.0 and setuptools 84.1.0;
+the prior base-image versions had known audit findings. This does not change
+application dependency contracts or perform any deployment.
+
+
+### Legacy plaintext cleanup runbook — approval required, not executed
+
+1. Inventory the actual Alembic revision, legacy columns, quarantined deliveries,
+   credential versions and retained backups. Unknown branches/shapes stop here;
+   never stamp them forward or infer missing merchant ownership.
+2. Produce an encrypted external backup and independently restore it together
+   with the required external AES versions. Compare IDs, owners, payloads,
+   financial states and row counts; verify every migrated credential decrypts
+   to the exact original bytes and correct merchant/endpoint/version context.
+3. Confirm API/dispatcher have used only authenticated envelopes throughout a
+   monitored cutover. Resolve missing envelopes and weak credentials through
+   approved rotation. Keep historical/quarantined events and attempts intact.
+4. Propose a separate reviewed migration after w001. In a disposable restored
+   clone, prove it removes only the obsolete plaintext column/data and preserves
+   all financial/delivery evidence and normal application behavior. A rollback
+   must use the verified backup; it must not recreate plaintext automatically.
+5. Obtain explicit authorization before running that cleanup on any persistent
+   database. Recheck backup/restore and schema compatibility immediately before
+   execution. No startup hook, webhook API or current migration performs it.
+6. Handle old dumps, replicas and retention copies under the approved retention
+   policy; column removal does not erase their plaintext. Retain external AES
+   recovery versions until every retained encrypted backup can be restored.
+
+### Deprecation classification at block A closure
+
+The final 476-case regression reports 116 warnings, all non-blocking with the
+currently pinned stack. No warning indicates a current security failure or
+broken compatibility; no dependency was changed merely to suppress warnings.
+
+| Warning source | Count | Classification and follow-up |
+| --- | ---: | --- |
+| Alembic legacy prepend_sys_path splitting without path_separator | 113 | Configuration deprecation; current migration/restore paths pass. Review with the next Alembic configuration upgrade. |
+| Starlette TestClient using httpx | 1 | Test-interface deprecation; current API/session/CSRF tests pass. Migrate the test client with a verified framework upgrade. |
+| AnyIO BlockingPortal alias | 1 | Third-party deprecated alias; test client works on the current stack. Resolve through a compatible dependency upgrade. |
+| FastAPI importing opentelemetry._logs | 1 | Third-party API deprecation; no telemetry exporter is configured here. Review upstream compatibility before upgrading that graph. |
+
+These are distinct from the known pip/setuptools image findings, which were
+patched and audited. Warnings must remain visible; CI still requires zero
+skipped PostgreSQL cases and must fail on actual test or compatibility errors.

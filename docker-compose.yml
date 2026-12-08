@@ -22,10 +22,12 @@ services:
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       DATABASE_URL_FILE: /run/secrets/database_url
+      WEBHOOK_KEYRING_FILE: /run/secrets/webhook_keyring
       APP_ENV: ${APP_ENV:-development}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:5173}
     secrets:
       - database_url
+      - webhook_keyring
     ports:
       - "127.0.0.1:8000:8000"
     depends_on:
@@ -50,6 +52,23 @@ services:
       backend:
         condition: service_healthy
 
+  webhook-worker:
+    profiles: ["webhooks"]
+    build: ./backend
+    command: ["python", "-m", "app.webhook_worker"]
+    environment:
+      DATABASE_URL_FILE: /run/secrets/database_url
+      WEBHOOK_KEYRING_FILE: /run/secrets/webhook_keyring
+      WEBHOOK_WORKER_ENABLED: "true"
+      APP_ENV: ${APP_ENV:-development}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:5173}
+    secrets:
+      - database_url
+      - webhook_keyring
+    depends_on:
+      backend:
+        condition: service_healthy
+
   frontend:
     build: ./frontend
     environment:
@@ -61,6 +80,8 @@ services:
         condition: service_healthy
 
 secrets:
+  webhook_keyring:
+    file: ${PULSEPAY_WEBHOOK_KEYRING_FILE:-/dev/null}
   postgres_password:
     file: ${PULSEPAY_POSTGRES_PASSWORD_FILE:?Configure an external password file}
   database_url:

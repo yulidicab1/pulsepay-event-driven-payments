@@ -26,3 +26,8 @@
 **/__pycache__
 **/.pytest_cache
 **/*.pyc
+
+# Backend needs no JSON assets; keyrings must only be supplied at runtime.
+**/*.json
+**/*.json5
+**/*keyring*
