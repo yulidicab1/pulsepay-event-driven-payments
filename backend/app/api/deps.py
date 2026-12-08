@@ -16,6 +16,8 @@ from app.services.merchant_service import MerchantService
 from app.services.payment_processor import PaymentProcessor
 from app.services.payment_service import PaymentService
 from app.services.worker_service import PaymentWorkerService
+from app.repositories.webhook_repository import SqlAlchemyWebhookRepository
+from app.services.webhook_service import WebhookEnqueuer
 from app.services.stripe_gateway import StripeGateway
 from app.services.stripe_processor import StripePaymentProcessor
 
@@ -99,6 +101,7 @@ def build_worker_service(session: Session) -> PaymentWorkerService:
         stripe_account_id=settings.stripe_account_id,
         stripe_lease_seconds=settings.stripe_lease_seconds,
         stripe_retry_delay_seconds=settings.stripe_reconcile_delay_seconds,
+        webhook_enqueuer=WebhookEnqueuer(repository=SqlAlchemyWebhookRepository(session)),
     )
 
 

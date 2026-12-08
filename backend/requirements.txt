@@ -11,3 +11,5 @@ pwdlib[argon2]==0.3.0
 email-validator==2.2.0
 pytest==9.0.3
 httpx==0.28.1
+httpcore==1.0.9
+idna==3.20

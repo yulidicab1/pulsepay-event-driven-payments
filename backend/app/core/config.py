@@ -56,6 +56,12 @@ class Settings(BaseSettings):
     worker_batch_size: int = 10
     payment_random_failure_rate: float = 0.0
     webhook_keyring_file: Path | None = None
+    webhook_worker_enabled: bool = False
+    webhook_timeout_seconds: float = Field(default=10, gt=0, le=30, allow_inf_nan=False)
+    webhook_lease_seconds: int = Field(default=60, ge=20, le=3600)
+    webhook_max_attempts: int = Field(default=8, ge=1, le=20)
+    webhook_max_age_seconds: int = Field(default=86400, ge=60, le=604800)
+    webhook_retry_delay_seconds: int = Field(default=5, ge=1, le=3600)
     stripe_worker_enabled: bool = False
     stripe_account_id: str | None = None
     stripe_lease_seconds: int = Field(default=120, ge=5, le=3600)
@@ -97,6 +103,12 @@ class Settings(BaseSettings):
             raise ValueError("Stripe worker requires an explicit test account.")
         if self.stripe_lease_seconds < 4 * self.stripe_timeout_seconds + 5:
             raise ValueError("Stripe lease must exceed the bounded provider request budget.")
+        return self
+
+    @model_validator(mode="after")
+    def validate_webhook_budget(self):
+        if self.webhook_lease_seconds < self.webhook_timeout_seconds + 10:
+            raise ValueError("Webhook lease must exceed its transport budget.")
         return self
 
     @property

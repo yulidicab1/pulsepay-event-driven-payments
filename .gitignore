@@ -28,3 +28,7 @@ secrets/
 # Generated browser validation artifacts.
 /frontend/test-results/
 /frontend/playwright-report/
+
+# External webhook keyrings and local recovery material.
+**/*keyring*.json
+**/webhook-secrets/

@@ -146,11 +146,11 @@ def test_interrupted_lease_migration_rolls_back_and_retries(pg_engine, monkeypat
     with monkeypatch.context() as patch:
         patch.setattr(op, "execute", interrupted)
         with pytest.raises(RuntimeError, match="Synthetic lease interruption"):
-            migrate(pg_engine, "head")
+            migrate(pg_engine, "s002_stripe_execution_leases")
     with pg_engine.connect() as c:
         assert c.scalar(text("SELECT version_num FROM alembic_version")) == "s001_stripe_payment_operations"
         assert c.scalar(text("SELECT count(*) FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='payments' AND column_name='provider_execution_token'")) == 0
-    migrate(pg_engine, "head")
+    migrate(pg_engine, "s002_stripe_execution_leases")
     with pg_engine.connect() as c:
         assert c.scalar(text("SELECT version_num FROM alembic_version")) == "s002_stripe_execution_leases"
 

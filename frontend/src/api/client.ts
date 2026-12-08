@@ -1,4 +1,5 @@
 import type {
+  WebhookEndpoint, WebhookCredential, WebhookEventType, WebhookDelivery, WebhookAttempt,
   CreatePaymentInput,
   PaymentEventItem,
   PaymentMetrics,
@@ -104,4 +105,31 @@ export function fetchPaymentEvents(paymentId: string, signal?: AbortSignal) {
 export function createPayment(payload: CreatePaymentInput, idempotencyKey: string) {
   return request<PaymentRecord>("/payments", { method: "POST", body: JSON.stringify(payload),
     headers: { "Idempotency-Key": idempotencyKey } });
+}
+
+const webhookPath = "/webhook-endpoints";
+const endpointPath = (id: string) => `${webhookPath}/${encodeURIComponent(id)}`;
+export function fetchWebhookEndpoints(signal?: AbortSignal) {
+  return request<WebhookEndpoint[]>(webhookPath, { signal });
+}
+export function createWebhookEndpoint(url: string, event_types: WebhookEventType[], signal: AbortSignal) {
+  return request<WebhookCredential>(webhookPath, { method: "POST", body: JSON.stringify({ url, event_types }), signal });
+}
+export function configureWebhookEndpoint(id: string, enabled: boolean, event_types: WebhookEventType[], signal: AbortSignal) {
+  return request<WebhookEndpoint>(`${endpointPath(id)}/settings`, { method: "POST", body: JSON.stringify({ enabled, event_types }), signal });
+}
+export function rotateWebhookSecret(id: string, replace_pending: boolean, signal: AbortSignal) {
+  return request<WebhookCredential>(`${endpointPath(id)}/rotate`, { method: "POST", body: JSON.stringify({ replace_pending }), signal });
+}
+export function activateWebhookSecret(id: string, version: string, overlap_seconds: number, signal: AbortSignal) {
+  return request<WebhookEndpoint>(`${endpointPath(id)}/activate`, { method: "POST", body: JSON.stringify({ version, overlap_seconds }), signal });
+}
+export function fetchWebhookDeliveries(id: string, offset: number, limit: number, signal: AbortSignal) {
+  return request<WebhookDelivery[]>(`${endpointPath(id)}/deliveries?offset=${offset}&limit=${limit}`, { signal });
+}
+export function fetchWebhookAttempts(id: string, offset: number, limit: number, signal: AbortSignal) {
+  return request<WebhookAttempt[]>(`${webhookPath}/deliveries/${encodeURIComponent(id)}/attempts?offset=${offset}&limit=${limit}`, { signal });
+}
+export function retryWebhookDelivery(id: string, signal: AbortSignal) {
+  return request<WebhookDelivery>(`${webhookPath}/deliveries/${encodeURIComponent(id)}/retry`, { method: "POST", signal });
 }

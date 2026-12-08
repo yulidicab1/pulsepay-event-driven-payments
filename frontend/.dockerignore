@@ -27,3 +27,7 @@
 **/*.sqlite*
 **/node_modules
 **/dist
+
+# External keyrings and secret configuration must never enter a build.
+**/secrets.*
+**/*keyring*

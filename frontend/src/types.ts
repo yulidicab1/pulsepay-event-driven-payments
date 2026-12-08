@@ -71,3 +71,21 @@ export interface SessionInfo {
   merchant_id: string;
   csrf_token: string;
 }
+
+export type WebhookEventType = "payment.completed" | "payment.failed";
+export interface WebhookEndpoint {
+  id: string; url: string; enabled: boolean; event_types: WebhookEventType[]; created_at: string;
+  active_version: string | null; pending_version: string | null;
+}
+// Only the creation/rotation response contains a secret. Never retain this in lists.
+export interface WebhookCredential extends WebhookEndpoint { version: string; secret: string; }
+export interface WebhookDelivery {
+  id: string; endpoint_id: string; payment_id: string | null; event_id: string | null;
+  event_type: string; status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
+  attempts: number; available_at: string; response_status: number | null;
+  last_error: string | null; blocked_reason: string | null; created_at: string;
+}
+export interface WebhookAttempt {
+  number: number; outcome: string; response_status: number | null; error_code: string | null;
+  started_at: string; finished_at: string | null;
+}

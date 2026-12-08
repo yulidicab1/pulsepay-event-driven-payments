@@ -26,3 +26,11 @@
 **/__pycache__
 **/.pytest_cache
 **/*.pyc
+
+# Backend needs no JSON assets; keyrings must only be supplied at runtime.
+**/*.json
+**/*.json5
+**/*keyring*
+
+# External keyrings and secret configuration must never enter a build.
+**/secrets.*

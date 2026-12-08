@@ -5,6 +5,7 @@ import { PaymentForm } from "./components/PaymentForm";
 import { PaymentTable } from "./components/PaymentTable";
 import { LoginForm } from "./components/LoginForm";
 import { SummaryCard } from "./components/SummaryCard";
+import { WebhookPanel } from "./components/WebhookPanel";
 import { usePayments } from "./hooks/usePayments";
 import type { CreatePaymentInput, PaymentFilter, PaymentMetrics, SessionInfo } from "./types";
 
@@ -139,6 +140,17 @@ function Dashboard() {
   );
 }
 
+function Workspace() {
+  const [view, setView] = useState<"payments" | "webhooks">("payments");
+  return <>
+    <nav className="app-shell workspace-nav" aria-label="Workspace">
+      <button type="button" aria-current={view === "payments" ? "page" : undefined} onClick={() => setView("payments")}>Payments</button>
+      <button type="button" aria-current={view === "webhooks" ? "page" : undefined} onClick={() => setView("webhooks")}>Webhooks</button>
+    </nav>
+    {view === "payments" ? <Dashboard /> : <WebhookPanel />}
+  </>;
+}
+
 export default function App() {
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [signingOut, setSigningOut] = useState(false);
@@ -201,7 +213,7 @@ export default function App() {
         <button type="button" onClick={() => void handleSignOut()}>Sign out</button>
         {error ? <p role="alert">{error}</p> : null}
       </header>
-      <Dashboard key={session.merchant_id} />
+      <Workspace key={session.merchant_id} />
     </>
   );
 }
