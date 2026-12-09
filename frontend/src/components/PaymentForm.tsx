@@ -1,33 +1,24 @@
-import { useState, type FormEvent } from "react";
+import { type Dispatch, type SetStateAction, type FormEvent } from "react";
 
 import type { CreatePaymentInput } from "../types";
 
 interface PaymentFormProps {
+  draft: CreatePaymentInput;
+  onDraftChange: Dispatch<SetStateAction<CreatePaymentInput>>;
   submitting: boolean;
   error: string | null;
   confirmation: string | null;
   onSubmit: (payload: CreatePaymentInput) => Promise<boolean>;
 }
 
-const initialFormState: CreatePaymentInput = {
-  merchant_reference: "",
-  amount: "",
-  currency: "USD",
-  customer_email: "",
-  description: "",
-};
-
-export function PaymentForm({ submitting, error, confirmation, onSubmit }: PaymentFormProps) {
-  const [formState, setFormState] = useState<CreatePaymentInput>(initialFormState);
-
+export function PaymentForm({ draft: formState, onDraftChange: setFormState, submitting, error, confirmation, onSubmit }: PaymentFormProps) {
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const saved = await onSubmit({
+    await onSubmit({
       ...formState,
       currency: formState.currency.toUpperCase(),
       description: formState.description?.trim() || undefined,
     });
-    if (saved) setFormState(initialFormState);
   }
 
   function updateField<Key extends keyof CreatePaymentInput>(field: Key, value: CreatePaymentInput[Key]) {

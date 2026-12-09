@@ -1,3 +1,4 @@
+import { goTo } from "./navigation";
 import { expect, test, type Page } from "@playwright/test";
 
 const password = "Synthetic-browser-password-2026!";
@@ -7,11 +8,12 @@ async function signIn(page: Page, merchant = "alpha") {
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await expect(page.getByRole("button", { name: "Sign out", exact: true })).toBeVisible();
+  await goTo(page, "Payments");
   await expect(page.getByRole("button", { name: `View payment ${merchant === "alpha" ? "stripe-completed" : "beta-private-payment"}`, exact: true })).toBeVisible();
 }
 async function select(page: Page, reference: string) {
   await page.getByRole("button", { name: `View payment ${reference}`, exact: true }).click();
-  await expect(page.locator("aside").getByRole("heading", { name: reference, exact: true })).toBeVisible();
+  await expect(page.locator(".detail-panel").getByRole("heading", { name: reference, exact: true })).toBeVisible();
 }
 
 test.beforeEach(async ({ context, page }) => {
@@ -25,25 +27,25 @@ test.beforeEach(async ({ context, page }) => {
 test("Stripe states distinguish uncertainty, review and confirmed failures", async ({ page }) => {
   await signIn(page);
   await select(page, "stripe-unknown");
-  await expect(page.locator("aside").getByText("Result not confirmed", { exact: true })).toBeVisible();
-  await expect(page.locator("aside .status-processing").first()).toBeVisible();
+  await expect(page.locator(".detail-panel").getByText("Result not confirmed", { exact: true })).toBeVisible();
+  await expect(page.locator(".detail-panel .status-processing").first()).toBeVisible();
   await select(page, "stripe-review");
-  await expect(page.locator("aside").getByText("Review required", { exact: true })).toBeVisible();
-  await expect(page.locator("aside")).toContainText("not a confirmed payment failure");
-  await expect(page.locator("aside")).not.toContainText("Failure information");
+  await expect(page.locator(".detail-panel").getByText("Review required", { exact: true })).toBeVisible();
+  await expect(page.locator(".detail-panel")).toContainText("not a confirmed payment failure");
+  await expect(page.locator(".detail-panel")).not.toContainText("Failure information");
   await page.getByRole("button", { name: "REVIEW REQUIRED", exact: true }).click();
   await expect(page.getByRole("button", { name: "View payment stripe-review", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "View payment stripe-failed", exact: true })).toHaveCount(0);
   await page.getByRole("button", { name: "All payments", exact: true }).click();
   await select(page, "stripe-completed");
-  await expect(page.locator("aside")).toContainText("Stripe confirmed this PaymentIntent");
-  await expect(page.locator("aside .provider-reference")).toHaveText(/^pi_synthetic/);
+  await expect(page.locator(".detail-panel")).toContainText("Stripe confirmed this PaymentIntent");
+  await expect(page.locator(".detail-panel .provider-reference")).toHaveText(/^pi_synthetic/);
   await select(page, "stripe-failed");
-  await expect(page.locator("aside")).toContainText("Failure information");
+  await expect(page.locator(".detail-panel")).toContainText("Failure information");
   await select(page, "stripe-action");
-  await expect(page.locator("aside")).toContainText("Provider action required");
+  await expect(page.locator(".detail-panel")).toContainText("Provider action required");
   await select(page, "historical-unclassified");
-  await expect(page.locator("aside")).toContainText("historical payment has no classified provider");
+  await expect(page.locator(".detail-panel")).toContainText("historical payment has no classified provider");
   await expect(page.locator("body")).not.toContainText("acct_synthetic");
 });
 
@@ -76,7 +78,7 @@ test("lost creation response and double submit retain one HTTP operation", async
   const matches = records.filter((record: { merchant_reference: string }) => record.merchant_reference === reference);
   expect(matches.length).toBe(1);
   expect((await (await page.request.get(`/api/v1/payments/${matches[0].id}/events`)).json()).length).toBe(1);
-  await expect(page.locator("aside .status-completed").first()).toBeVisible({ timeout: 12000 });
+  await expect(page.locator(".detail-panel .status-completed").first()).toBeVisible({ timeout: 12000 });
 });
 
 test("logout revokes the session and the next merchant sees only its own data", async ({ page, browser, context }) => {
@@ -95,6 +97,7 @@ test("logout revokes the session and the next merchant sees only its own data", 
   await page.getByLabel("Email", { exact: true }).fill("e2e-beta@example.com");
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await goTo(page, "Payments");
   await expect(page.getByRole("button", { name: "View payment beta-private-payment", exact: true })).toBeVisible();
   await expect(page.locator("body")).not.toContainText("stripe-completed");
   for (const suffix of ["", "/events", "/processing"]) expect((await page.request.get(`/api/v1/payments/${foreignId}${suffix}`)).status()).toBe(404);
@@ -138,7 +141,7 @@ test("keyboard selection and mobile layout remain usable without a visual redesi
   await signIn(page);
   const reference = page.getByRole("button", { name: "View payment stripe-review", exact: true });
   await reference.focus(); await page.keyboard.press("Enter");
-  await expect(page.locator("aside").getByRole("heading", { name: "stripe-review", exact: true })).toBeVisible();
+  await expect(page.locator(".detail-panel").getByRole("heading", { name: "stripe-review", exact: true })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath("desktop-review.png"), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);

@@ -7,8 +7,8 @@ import { WebhookEndpointForm } from "./WebhookEndpointForm";
 import { WebhookEndpointList } from "./WebhookEndpointList";
 import { WebhookSecretDialog, type SecretReveal } from "./WebhookSecretDialog";
 
-export function WebhookPanel() {
-  const { endpoints, loading, error, selectedId, selectEndpoint, refresh, revision } = useWebhooks();
+export function WebhookPanel({ initialEndpointId }: { initialEndpointId?: string }) {
+  const { endpoints, loading, error, selectedId, selectEndpoint, refresh, revision } = useWebhooks(initialEndpointId);
   const [editing, setEditing] = useState<WebhookEndpoint | null>(null);
   const [reveal, setReveal] = useState<SecretReveal | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,7 +61,8 @@ export function WebhookPanel() {
     }
     return mutate((signal) => createWebhookEndpoint(url, events, signal), (result) => showCredential(result, false), "Endpoint registered and paused. Configure and activate its secret before enabling deliveries.");
   }
-  return <main className="app-shell webhook-workspace">
+  if (initialEndpointId && !loading && !error && !endpoints.some((endpoint) => endpoint.id === initialEndpointId)) return <section className="panel"><h1>Endpoint not found</h1><p>This endpoint is unavailable in your workspace.</p><a href="#/webhooks">Return to your endpoints</a></section>;
+  return <section className="app-shell webhook-workspace">
     <section className="hero-banner"><div><p className="eyebrow">PulsePay · Webhooks</p><h1>Reliable event delivery.</h1><p className="lede">Manage your receivers and follow acknowledgements independently of financial payment states.</p></div></section>
     {actionError && !reveal && <p className="form-error" role="alert">{actionError}</p>}
     {confirmation && <p className="form-confirmation" role="status">{confirmation}</p>}
@@ -83,5 +84,5 @@ export function WebhookPanel() {
     }} />}
     {reveal && <WebhookSecretDialog key={reveal.version} reveal={reveal} busy={busy} error={actionError} onClose={() => { setReveal(null); setActionError(null); }} onActivate={(overlap) =>
       mutate((signal) => activateWebhookSecret(reveal.endpointId, reveal.version, overlap, signal), () => setReveal(null), "Signing key activated and one-time secret forgotten. Enable the endpoint when ready.")} />}
-  </main>;
+  </section>;
 }

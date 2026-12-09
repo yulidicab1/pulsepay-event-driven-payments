@@ -1,3 +1,4 @@
+import { goTo } from "./navigation";
 import { expect, test, type Page } from "@playwright/test";
 
 // The pinned runner otherwise attaches a DOM snapshot to failure diagnostics.
@@ -14,7 +15,7 @@ async function signIn(page: Page, merchant = "alpha") {
   await page.getByLabel("Email", { exact: true }).fill(`e2e-${merchant}@example.com`);
   await page.getByLabel("Password", { exact: true }).fill("Synthetic-browser-password-2026!");
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.getByRole("button", { name: "Webhooks", exact: true }).click();
+  await goTo(page, "Webhooks");
   await expect(page.getByRole("heading", { name: "Your endpoints", exact: true })).toBeVisible();
   await expect(page.getByText("Loading endpoints…", { exact: true })).toHaveCount(0);
 }
@@ -238,15 +239,15 @@ test("a new payment emits one stable event and an uncertain delivery recovers wi
   await signIn(page);
   const endpoints = await (await page.request.get("/api/v1/webhook-endpoints")).json();
   const endpoint = endpoints.find((item: { url: string }) => item.url.endsWith("/history"));
-  await page.getByRole("button", { name: "Payments", exact: true }).click();
+  await goTo(page, "Payments");
   const reference = `lost-webhook-${Date.now()}`;
   await page.getByLabel("Merchant reference", { exact: true }).fill(reference);
   await page.getByLabel("Amount", { exact: true }).fill("12.00");
   await page.getByLabel("Customer email", { exact: true }).fill("synthetic@example.com");
   await page.getByRole("button", { name: "Create payment", exact: true }).click();
   await expect(page.getByText("Payment saved. Follow its status in the payment list.", { exact: true })).toBeVisible();
-  await expect(page.locator("aside").getByRole("heading", { name: reference, exact: true })).toBeVisible();
-  await expect(page.locator("aside .status-completed").first()).toBeVisible({ timeout: 12000 });
+  await expect(page.locator(".detail-panel").getByRole("heading", { name: reference, exact: true })).toBeVisible();
+  await expect(page.locator(".detail-panel .status-completed").first()).toBeVisible({ timeout: 12000 });
   const payments = await (await page.request.get("/api/v1/payments")).json();
   const payment = payments.find((item: { merchant_reference: string }) => item.merchant_reference === reference);
   let eventId: string | null = null;
@@ -258,7 +259,7 @@ test("a new payment emits one stable event and an uncertain delivery recovers wi
     eventId = matches[0].event_id;
     return matches[0].status === "COMPLETED" && matches[0].attempts === 2;
   }, { timeout: 12000 }).toBe(true);
-  await page.getByRole("button", { name: "Webhooks", exact: true }).click();
+  await goTo(page, "Webhooks");
   await endpointRow(page, "history").getByRole("button", { name: /delivery history/ }).click();
   const row = page.locator("tbody tr").filter({ hasText: eventId! });
   await expect(row).toContainText("Acknowledged");

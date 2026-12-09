@@ -3,7 +3,7 @@ import { fetchWebhookAttempts, fetchWebhookDeliveries } from "../api/client";
 import { formatDateTime } from "../format";
 import { useWebhookPage } from "../hooks/useWebhooks";
 import type { WebhookDelivery } from "../types";
-import { StatusBadge } from "./StatusBadge";
+import { DeliveryStatusBadge } from "./StatusBadge";
 const SIZE = 10;
 const messages: Record<string, string> = {
   unsafe_target: "Destination blocked by network policy. Review its DNS and public HTTPS configuration.",
@@ -66,7 +66,7 @@ export function WebhookDeliveryHistory({ endpointId, revision, busy, onRetry }: 
           <td><button type="button" className="reference-button" aria-pressed={selectedId === delivery.id} onClick={() => setSelectedId(delivery.id)}>{delivery.event_type}<span className="sr-only"> view attempts</span></button>
             <code className="provider-reference">{delivery.event_id ?? "Historical event without stable ID"}</code>
             <span className="provider-reference">Payment {delivery.payment_id ?? "historical reference unavailable"}</span></td>
-          <td><StatusBadge status={delivery.status} label={delivery.blocked_reason ? "Paused for review" : { PENDING: "Waiting / retry scheduled", PROCESSING: "Awaiting acknowledgement", COMPLETED: "Acknowledged", FAILED: "Delivery failed" }[delivery.status]} />
+          <td><DeliveryStatusBadge delivery={delivery} />
             <p className="form-helper">{explanation(delivery.blocked_reason ?? delivery.last_error)}</p></td>
           <td>{delivery.attempts} / {delivery.response_status ?? "not confirmed"}</td>
           <td>{formatDateTime(delivery.created_at)}<br />{delivery.status === "PENDING" ? formatDateTime(delivery.available_at) : "—"}</td>
