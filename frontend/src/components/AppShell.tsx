@@ -3,7 +3,7 @@ import type { SessionInfo } from "../types";
 import { workspaceHref, type View } from "../hooks/useNavigation";
 import { Button } from "./ui/Button";
 import { Icon } from "./ui/Icon";
-const sections = [{ view: "overview", label: "Overview" }, { view: "payments", label: "Payments" }, { view: "webhooks", label: "Webhooks" }] as const;
+const sections = [{ view: "overview", label: "Overview" }, { view: "payments", label: "Payments" }, { view: "reconciliation", label: "Reconciliation" }, { view: "webhooks", label: "Webhooks" }, { view: "account", label: "Account" }] as const;
 export function Brand() {
   return <span className="brand"><svg viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="9" fill="currentColor" /><path d="M6 17h5l3-7 4 13 3-6h5" fill="none" stroke="#0B1F33" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" /></svg><span>PulsePay<span className="brand-caption">PAYMENT OPERATIONS</span></span></span>;
 }

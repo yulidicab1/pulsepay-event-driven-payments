@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, fetchSession, login, logout } from "./api/client";
 import { AppShell, Brand } from "./components/AppShell";
+import { Account } from "./components/Account";
+import { Reconciliation } from "./components/Reconciliation";
+import { needsReconciliation } from "./paymentPresentation";
 import { Overview } from "./components/Overview";
 import { PaymentDetailPanel } from "./components/PaymentDetailPanel";
 import { PaymentForm } from "./components/PaymentForm";
@@ -18,25 +21,36 @@ import type { SessionInfo } from "./types";
 function Workspace({ session, onSignOut }: { session: SessionInfo; onSignOut: () => void }) {
   const { route, navigate } = useNavigation();
   const routeRef = useRef(route); routeRef.current = route;
-  const payments = usePayments(route.view === "overview" || route.view === "payments", route.view === "payments" ? route.id : undefined, route.view === "payments");
+  const [query, setQuery] = useState("");
+  const followUp = route.view === "reconciliation";
+  const payments = usePayments(["overview", "payments", "reconciliation"].includes(route.view), route.view === "payments" || followUp ? route.id : undefined, route.view === "payments" || followUp, followUp, route.filter, route.view === "payments" ? query : "");
   const creation = usePaymentCreation((record) => {
     payments.recordCreated(record);
     if (routeRef.current.view === "payments") navigate("payments", record.id, routeRef.current.filter);
   });
-  const filtered = payments.payments.filter((payment) => route.filter === "ALL" ||
-    (["UNKNOWN", "REVIEW_REQUIRED"].includes(route.filter) ? payment.provider_state === route.filter.toLowerCase() : payment.status === route.filter));
-  const missing = route.view === "payments" && route.id && !payments.loading && !payments.error && !payments.selectedPayment;
+  const filtered = payments.visiblePayments;
+  const missing = (route.view === "payments" || followUp) && route.id && !payments.loading && !payments.error && !payments.selectedPayment;
   return <AppShell session={session} view={route.view} onSignOut={onSignOut}>
     {route.view === "overview" ? <Overview payments={payments.payments} loading={payments.loading} error={payments.error} lastReadAt={payments.lastReadAt} onRefresh={payments.refreshPayments} /> : null}
     {route.view === "payments" ? <section className="payments-workspace">
       <PageHeader title="Payments" description="Create simulated payments and inspect your existing operations." />
       {payments.error && <Feedback>{payments.error}</Feedback>}
-      <div className="dashboard-grid"><div className="left-column">
+      {route.id && payments.selectedPayment && !filtered.some((payment) => payment.id === route.id) && <p className="read-only-notice">The selected operation is outside the current filter or search. Its own reference and state remain shown in the details.</p>}
+
         <PaymentForm draft={creation.draft} onDraftChange={creation.setDraft} submitting={creation.submitting} error={creation.error} confirmation={creation.confirmation} onSubmit={creation.submit} />
-        <PaymentTable payments={filtered} loading={payments.loading} unavailable={Boolean(payments.error) && !payments.payments.length} activeStatus={route.filter} selectedPaymentId={payments.selectedId}
+      <div className="ledger-grid"><PaymentTable query={query} onQueryChange={setQuery} payments={filtered} loading={payments.loading} unavailable={Boolean(payments.error) && payments.lastReadAt === null} activeStatus={route.filter} selectedPaymentId={payments.selectedId}
           onStatusChange={(filter) => navigate("payments", route.id, filter)} onSelectPayment={(id) => navigate("payments", id, route.filter)} />
-      </div>{missing ? <aside className="panel"><h2>Payment not found</h2><p>This payment is unavailable in your workspace.</p><a href="#/payments">Return to your payments</a></aside> : <PaymentDetailPanel payment={payments.selectedPayment} events={payments.events} error={payments.detailError} loading={payments.loading || payments.detailLoading} />}</div>
+      {missing ? <aside className="panel"><h2>Payment not found</h2><p>This payment is unavailable in your workspace.</p><a href="#/payments">Return to your payments</a></aside> : <PaymentDetailPanel payment={payments.selectedPayment} events={payments.events} error={payments.detailError} loading={payments.loading || payments.detailLoading} />}</div>
     </section> : null}
+    {followUp ? <>
+      {payments.error && <Feedback>{payments.error}</Feedback>}
+      {missing && <Feedback>This payment is unavailable in your workspace.</Feedback>}
+      {payments.selectedPayment && !needsReconciliation(payments.selectedPayment) && <p className="read-only-notice">This operation is no longer in the follow-up list. Its confirmed state is shown below.</p>}
+      <Reconciliation payments={payments.payments} known={!payments.loading && (!payments.error || payments.lastReadAt !== null)}
+        table={{ payments: filtered, loading: payments.loading, unavailable: Boolean(payments.error) && payments.lastReadAt === null, activeStatus: route.filter, selectedPaymentId: payments.selectedId, onStatusChange: (filter) => navigate("reconciliation", route.id, filter), onSelectPayment: (id) => navigate("reconciliation", id, route.filter) }}
+        detail={{ payment: payments.selectedPayment, events: payments.events, error: payments.detailError, loading: payments.loading || payments.detailLoading }} />
+    </> : null}
+    {route.view === "account" ? <Account session={session} onSignOut={onSignOut} /> : null}
     {route.view === "webhooks" ? <WebhookPanel key={route.id ?? "all"} initialEndpointId={route.id} /> : null}
     {route.view === "not-found" ? <section className="panel"><h1>Page not found</h1><p>Choose an available section in your workspace.</p><a className="button button-primary" href="#/overview">Return to overview</a></section> : null}
   </AppShell>;

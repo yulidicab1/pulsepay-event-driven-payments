@@ -29,3 +29,9 @@ export function describePayment(payment: PaymentRecord) {
   if (payment.status === "PROCESSING") return "Processing or provider reconciliation is in progress. The outcome is not final.";
   return "This payment is waiting for its assigned processor. The simulator is used for new dashboard payments.";
 }
+
+// Presentation scope only: terminal financial states remain authoritative.
+export function needsReconciliation(payment: PaymentRecord) {
+  return !["COMPLETED", "FAILED"].includes(payment.status) &&
+    (payment.processing_backend === "stripe" || payment.processing_backend === null);
+}

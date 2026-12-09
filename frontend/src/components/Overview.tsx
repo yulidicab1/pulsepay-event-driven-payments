@@ -62,7 +62,7 @@ export function Overview({ payments, loading, error, lastReadAt, onRefresh }: { 
       <div className="panel-heading"><div><p className="section-kicker">Provider follow-up</p><h2 id="attention-title">Needs attention</h2></div><span className="attention-count">{unavailable ? "—" : attention.length}</span></div>
       {unavailable ? <p className="loading-copy">{loading ? "Checking operation states…" : "Operation states are currently unavailable."}</p> : attention.length ? <ul className="attention-list">{attention.slice(0, 4).map((payment) => {
         const notice = providerNotice(payment);
-        return <li key={payment.id}><a href={workspaceHref("payments", payment.id)}><span className="attention-symbol"><Icon name={notice?.label === "UNKNOWN" ? "clock" : "alert"} /></span><span><strong>{notice?.title ?? "Historical record"}</strong><span>{payment.merchant_reference}</span></span><Icon name="arrow" /></a></li>;
+        return <li key={payment.id}><a href={workspaceHref("reconciliation", payment.id)}><span className="attention-symbol"><Icon name={notice?.label === "UNKNOWN" ? "clock" : "alert"} /></span><span><strong>{notice?.title ?? "Historical record"}</strong><span>{payment.merchant_reference}</span></span><Icon name="arrow" /></a></li>;
       })}</ul> : <EmptyState title="No follow-up flags"><p>No current operation requires provider follow-up.</p></EmptyState>}
       <p className="section-footnote">An uncertain result is not a confirmed failure. Inspect the existing operation before taking action.</p>
     </section></div>

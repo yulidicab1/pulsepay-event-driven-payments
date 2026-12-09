@@ -56,7 +56,7 @@ test("overview counts real payments and supports direct links and browser histor
   await page.screenshot({ path: "test-results/banking-a-overview-desktop.png", fullPage: true });
   const review = payments.find((item: { provider_state: string }) => item.provider_state === "review_required");
   await page.locator(".attention-list").getByRole("link").filter({ hasText: review.merchant_reference }).click();
-  await expect(page).toHaveURL(new RegExp(`/payments/${review.id}`));
+  await expect(page).toHaveURL(new RegExp(`/reconciliation/${review.id}`));
   await expect(page.locator(".detail-panel")).toContainText("Review required");
   await page.goBack(); await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
   await page.goForward(); await expect(page.locator(".detail-panel")).toContainText("Review required");

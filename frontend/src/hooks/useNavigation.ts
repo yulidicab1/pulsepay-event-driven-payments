@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import type { PaymentFilter } from "../types";
-export type View = "overview" | "payments" | "webhooks" | "not-found";
+export type View = "overview" | "payments" | "webhooks" | "reconciliation" | "account" | "not-found";
 export interface WorkspaceRoute { view: View; id?: string; filter: PaymentFilter; }
 const filters: PaymentFilter[] = ["ALL", "PENDING", "PROCESSING", "COMPLETED", "FAILED", "UNKNOWN", "REVIEW_REQUIRED"];
 function readRoute(): WorkspaceRoute {
   const [path, query] = (window.location.hash.slice(1) || "/overview").split("?");
-  const match = /^\/(overview|payments|webhooks)(?:\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$/.exec(path);
+  const match = /^\/(overview|payments|webhooks|reconciliation|account)(?:\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}))?$/.exec(path);
   const filter = new URLSearchParams(query).get("status") as PaymentFilter | null;
-  if (!match || (match[1] === "overview" && match[2]) || (filter !== null && !filters.includes(filter))) return { view: "not-found", filter: "ALL" };
+  if (!match || (["overview", "account"].includes(match[1]) && match[2]) || (filter !== null && !filters.includes(filter))) return { view: "not-found", filter: "ALL" };
   return { view: match[1] as View, id: match[2], filter: filter ?? "ALL" };
 }
 export function workspaceHref(view: Exclude<View, "not-found">, id?: string, filter: PaymentFilter = "ALL") {

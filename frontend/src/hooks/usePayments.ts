@@ -1,11 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 
 import { fetchPaymentEvents, fetchPayments } from "../api/client";
-import type { PaymentEventItem, PaymentRecord } from "../types";
+import type { PaymentEventItem, PaymentRecord, PaymentFilter } from "../types";
+
+import { needsReconciliation } from "../paymentPresentation";
 
 import { startPolling } from "./polling";
 
-export function usePayments(enabled = true, requestedId?: string, detailsEnabled = true) {
+export function usePayments(enabled = true, requestedId?: string, detailsEnabled = true, followUpOnly = false, filter: PaymentFilter = "ALL", query = "") {
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [selectedId, selectPayment] = useState<string | null>(null);
   const [events, setEvents] = useState<PaymentEventItem[]>([]);
@@ -16,7 +18,11 @@ export function usePayments(enabled = true, requestedId?: string, detailsEnabled
   const revision = useRef(0);
   const [refresh, setRefresh] = useState(0);
   const [lastReadAt, setLastReadAt] = useState<Date | null>(null);
-  const detailId = requestedId ?? selectedId;
+  const scoped = followUpOnly ? payments.filter(needsReconciliation) : payments;
+  const candidates = scoped.filter((payment) => filter === "ALL" ||
+    (["UNKNOWN", "REVIEW_REQUIRED"].includes(filter) ? payment.provider_state === filter.toLowerCase() : payment.status === filter))
+    .filter((payment) => !query.trim() || [payment.merchant_reference, payment.id, payment.provider_reference ?? ""].some((value) => value.toLowerCase().includes(query.trim().toLowerCase())));
+  const detailId = requestedId ?? (candidates.some((payment) => payment.id === selectedId) ? selectedId : candidates[0]?.id ?? null);
 
   useEffect(() => {
     if (!enabled) return;
@@ -64,6 +70,6 @@ export function usePayments(enabled = true, requestedId?: string, detailsEnabled
     setRefresh((current) => current + 1);
   }
 
-  return { payments, selectedId: detailId, selectPayment, events, loading, detailLoading, error, detailError,
+  return { payments, visiblePayments: candidates, selectedId: detailId, selectPayment, events, loading, detailLoading, error, detailError,
     selectedPayment: payments.find((payment) => payment.id === detailId) ?? null, recordCreated, lastReadAt, refreshPayments: () => setRefresh((value) => value + 1) };
 }

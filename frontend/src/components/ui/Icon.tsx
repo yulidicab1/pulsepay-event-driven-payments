@@ -1,6 +1,8 @@
 import type { CSSProperties } from "react";
-type Name = "overview" | "payments" | "webhooks" | "arrow" | "clock" | "check" | "alert" | "logout" | "menu" | "close" | "shield";
+type Name = "reconciliation" | "account" | "overview" | "payments" | "webhooks" | "arrow" | "clock" | "check" | "alert" | "logout" | "menu" | "close" | "shield";
 const paths: Record<Name, string> = {
+  reconciliation: "M4 5h16M4 12h10M4 19h8 M17 16l2 2 3-4",
+  account: "M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M4 21v-2a7 7 0 0 1 14 0v2",
   overview: "M3 3h7v7H3z M14 3h7v11h-7z M3 14h7v7H3z M14 18h7v3h-7z",
   payments: "M4 7h15m-4-4 4 4-4 4 M20 17H5m4-4-4 4 4 4",
   webhooks: "M8 5a3 3 0 1 0-3 3 M16 19a3 3 0 1 0 3-3 M7 8l5 8h7 M17 6l-5 8H5",

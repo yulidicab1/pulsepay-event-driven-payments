@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ApiError, activateWebhookSecret, configureWebhookEndpoint, createWebhookEndpoint, retryWebhookDelivery, rotateWebhookSecret } from "../api/client";
+import { PageHeader } from "./ui/PageHeader";
+import { Feedback } from "./ui/Feedback";
 import { useWebhooks } from "../hooks/useWebhooks";
 import type { WebhookCredential, WebhookEndpoint, WebhookEventType } from "../types";
 import { WebhookDeliveryHistory } from "./WebhookDeliveryHistory";
@@ -63,10 +65,12 @@ export function WebhookPanel({ initialEndpointId }: { initialEndpointId?: string
   }
   if (initialEndpointId && !loading && !error && !endpoints.some((endpoint) => endpoint.id === initialEndpointId)) return <section className="panel"><h1>Endpoint not found</h1><p>This endpoint is unavailable in your workspace.</p><a href="#/webhooks">Return to your endpoints</a></section>;
   return <section className="app-shell webhook-workspace">
-    <section className="hero-banner"><div><p className="eyebrow">PulsePay · Webhooks</p><h1>Reliable event delivery.</h1><p className="lede">Manage your receivers and follow acknowledgements independently of financial payment states.</p></div></section>
-    {actionError && !reveal && <p className="form-error" role="alert">{actionError}</p>}
+    <PageHeader title="Webhooks" description="Manage signed payment notifications and follow each delivery independently." />
+    <div className="read-only-notice"><strong>Notifications, not payment actions</strong><span>Delivery is at least once. Receivers must verify signatures and deduplicate event IDs. A delivery failure never changes a payment.</span></div>
+    {actionError && !reveal && <Feedback>{actionError}</Feedback>}
     {confirmation && <p className="form-confirmation" role="status">{confirmation}</p>}
-    <section className="panel" aria-labelledby="webhook-form-title">
+    <div className="webhook-management-grid"><section className="panel endpoint-editor" aria-labelledby="webhook-form-title">
+      <p className="section-kicker">{editing ? "Subscriptions" : "Connect a receiver"}</p>
       <h2 id="webhook-form-title">{editing ? "Edit endpoint subscriptions" : "Register a webhook endpoint"}</h2>
       <WebhookEndpointForm key={editing?.id ?? "new"} endpoint={editing ?? undefined} busy={busy || Boolean(reveal)} onSave={save} onCancel={editing ? () => setEditing(null) : undefined} />
     </section>
@@ -78,6 +82,7 @@ export function WebhookPanel({ initialEndpointId }: { initialEndpointId?: string
         if (window.confirm(endpoint.pending_version ? "Replace the unrecoverable pending secret? The currently active key remains unchanged until activation." : "Prepare a new secret? The current key remains active until you confirm activation."))
           void mutate((signal) => rotateWebhookSecret(endpoint.id, Boolean(endpoint.pending_version), signal), (result) => showCredential(result, Boolean(endpoint.active_version)), "New signing secret prepared. Configure your receiver before activating it.");
       }} />
+    </div>
     {selectedId && <WebhookDeliveryHistory key={selectedId} endpointId={selectedId} revision={revision} busy={busy || Boolean(reveal)} onRetry={(delivery) => {
       if (window.confirm("Retry delivery of this same event? The receiver may have processed it already and must deduplicate its event ID. This does not retry or charge the payment."))
         void mutate((signal) => retryWebhookDelivery(delivery.id, signal), () => {}, "The same event is queued for delivery. The payment is unchanged.");
