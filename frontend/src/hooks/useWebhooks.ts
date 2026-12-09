@@ -24,9 +24,9 @@ export function useWebhookPage<T>(load: (signal: AbortSignal) => Promise<T[]>, r
   return { items, loading, error };
 }
 
-export function useWebhooks() {
+export function useWebhooks(initialId?: string) {
   const [revision, setRevision] = useState(0);
-  const [selectedId, selectEndpoint] = useState<string | null>(null);
+  const [selectedId, selectEndpoint] = useState<string | null>(initialId ?? null);
   const load = useCallback((signal: AbortSignal) => fetchWebhookEndpoints(signal), []);
   const { items: endpoints, loading, error } = useWebhookPage<WebhookEndpoint>(load, revision);
   useEffect(() => {

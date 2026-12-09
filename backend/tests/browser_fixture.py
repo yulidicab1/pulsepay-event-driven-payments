@@ -39,7 +39,9 @@ def main():
         keyring.write_text(json.dumps({"active_key_id": "browser-synthetic", "keys": {"browser-synthetic": base64.b64encode(bytes(range(32))).decode()}}))
         os.environ.clear()
         os.environ.update(PATH=path, APP_ENV="test", PUBLIC_ORIGIN=origin,
-                          DATABASE_URL=database.render_as_string(hide_password=False),
+                          # Allow repeated synthetic logins from the single browser-test source.
+                          # Product defaults and dedicated throttle tests remain unchanged.
+                          LOGIN_SOURCE_LIMIT="120", DATABASE_URL=database.render_as_string(hide_password=False),
                           PAYMENT_RETRY_DELAY_SECONDS="1", PYTHONDONTWRITEBYTECODE="1", WEBHOOK_KEYRING_FILE=str(keyring))
         sys.path.insert(0, str(root))
         from dataclasses import replace

@@ -1,3 +1,4 @@
+import { Button } from "./ui/Button";
 import { useState } from "react";
 import type { WebhookEndpoint, WebhookEventType } from "../types";
 
@@ -25,8 +26,8 @@ export function WebhookEndpointForm({ endpoint, busy, onSave, onCancel }: Props)
     </fieldset>
     <div className="form-footer">
       <p className="form-helper">Select at least one event. Subscription changes apply to future events; existing deliveries remain recorded.</p>
-      <button type="submit" disabled={busy || subscriptions.length === 0}>{busy ? "Saving…" : endpoint ? "Save subscriptions" : "Register endpoint"}</button>
-      {onCancel && <button type="button" disabled={busy} onClick={onCancel}>Cancel editing</button>}
+      <Button type="submit" busy={busy} disabled={subscriptions.length === 0}>{busy ? "Saving…" : endpoint ? "Save subscriptions" : "Register endpoint"}</Button>
+      {onCancel && <Button variant="quiet" disabled={busy} onClick={onCancel}>Cancel editing</Button>}
     </div>
   </form>;
 }

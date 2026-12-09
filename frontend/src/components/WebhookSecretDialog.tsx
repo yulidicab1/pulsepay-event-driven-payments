@@ -1,3 +1,4 @@
+import { Icon } from "./ui/Icon";
 import { useEffect, useRef, useState } from "react";
 export interface SecretReveal { endpointId: string; version: string; secret: string; rotating: boolean; }
 interface Props { reveal: SecretReveal; busy: boolean; error: string | null;
@@ -18,10 +19,11 @@ export function WebhookSecretDialog({ reveal, busy, error, onClose, onActivate }
   }
   return <dialog ref={dialog} className="panel webhook-secret-dialog" aria-labelledby="secret-title" aria-describedby="secret-help"
     onCancel={(event) => { event.preventDefault(); close(); }}>
+    <p className="section-kicker"><Icon name="shield" /> Secure receiver setup</p>
     <h2 id="secret-title">New signing secret — one-time view</h2>
     <p id="secret-help">Configure your receiver securely before activation. Closing this view forgets the secret. It is never saved in browser storage.</p>
     <p className="form-helper">Version <code className="provider-reference">{reveal.version}</code></p>
-    <label className="secret-field">Signing secret<input autoComplete="off" spellCheck={false} readOnly type={visible ? "text" : "password"} value={reveal.secret} /></label>
+    <label className="secret-field">Signing secret<input autoComplete="off" spellCheck={false} data-sensitive="true" readOnly type={visible ? "text" : "password"} value={reveal.secret} /></label>
     <div className="webhook-actions">
       <button type="button" onClick={() => setVisible((value) => !value)}>{visible ? "Hide secret" : "Show secret"}</button>
       <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(reveal.secret); setCopyNotice("Copied. Your system clipboard is outside PulsePay; clear it after configuring your receiver."); } catch { setCopyNotice("Clipboard unavailable. Show the secret and copy it manually before activation."); } }}>Copy secret</button>

@@ -7,7 +7,7 @@ interface SummaryCardProps {
 
 export function SummaryCard({ label, value, hint, tone }: SummaryCardProps) {
   return (
-    <article className={`summary-card tone-${tone}`}>
+    <article aria-label={label} className={`summary-card tone-${tone}`}>
       <p className="summary-label">{label}</p>
       <p className="summary-value">{value}</p>
       <p className="summary-hint">{hint}</p>

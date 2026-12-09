@@ -102,8 +102,8 @@ export function fetchPaymentEvents(paymentId: string, signal?: AbortSignal) {
   return request<PaymentEventItem[]>(`/payments/${encodeURIComponent(paymentId)}/events`, { signal });
 }
 
-export function createPayment(payload: CreatePaymentInput, idempotencyKey: string) {
-  return request<PaymentRecord>("/payments", { method: "POST", body: JSON.stringify(payload),
+export function createPayment(payload: CreatePaymentInput, idempotencyKey: string, signal?: AbortSignal) {
+  return request<PaymentRecord>("/payments", { method: "POST", body: JSON.stringify(payload), signal,
     headers: { "Idempotency-Key": idempotencyKey } });
 }
 
