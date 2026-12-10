@@ -132,12 +132,18 @@ test("paginated deliveries and attempts preserve event identity on manual retry"
   await expect(page.getByRole("button", { name: "Next attempts", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Next attempts", exact: true }).click();
   await expect(page.getByRole("list", { name: "Attempt history" })).toContainText("Attempt 12");
+  await expect(page.getByRole("list", { name: "Attempt history" })).toContainText("Receiver returned a non-success HTTP status.");
+  await expect(page.getByRole("list", { name: "Attempt history" })).not.toContainText("No acknowledgement confirmed.");
   await row.getByRole("button", { name: "Retry same event", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("same event is queued");
   await expect(row).toContainText("Acknowledged", { timeout: 12000 });
   const after = await (await page.request.get(`/api/v1/webhook-endpoints/${endpoint.id}/deliveries`)).json();
   const retried = after.find((item: { id: string }) => item.id === failed.id);
   expect(retried.event_id === failed.event_id && retried.attempts === 13).toBe(true);
+  const acknowledged = page.getByRole("list", { name: "Attempt history" }).getByRole("listitem").filter({ hasText: "Attempt 13" });
+  await expect(acknowledged).toContainText("DELIVERED");
+  await expect(acknowledged).toContainText("HTTP 204");
+  await expect(acknowledged).not.toContainText("No acknowledgement confirmed.");
   const payment = await (await page.request.get(`/api/v1/payments/${failed.payment_id}`)).json();
   expect(payment.status).toBe("COMPLETED");
   await page.getByRole("button", { name: "Next deliveries", exact: true }).click();
@@ -266,6 +272,9 @@ test("a new payment emits one stable event and an uncertain delivery recovers wi
   await row.getByRole("button", { name: /view attempts/ }).click();
   await expect(page.getByRole("list", { name: "Attempt history" })).toContainText("Attempt 2");
   await expect(page.getByRole("list", { name: "Attempt history" })).toContainText("RETRY");
+  const history = page.getByRole("list", { name: "Attempt history" });
+  await expect(history.getByRole("listitem").filter({ hasText: "Attempt 1" })).toContainText("No acknowledgement confirmed.");
+  await expect(history.getByRole("listitem").filter({ hasText: "Attempt 2" })).not.toContainText("No acknowledgement confirmed.");
   const remaining = await (await page.request.get("/api/v1/payments")).json();
   expect(remaining.filter((item: { merchant_reference: string }) => item.merchant_reference === reference).length).toBe(1);
 });
