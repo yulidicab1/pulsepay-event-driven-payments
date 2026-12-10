@@ -93,5 +93,5 @@ class WebhookAttemptItem(BaseModel):
     started_at: datetime
     finished_at: datetime | None
     _error = field_validator("error_code", mode="before")(
-        WebhookDeliveryItem.public_error
+        lambda value: WebhookDeliveryItem.public_error(value)
     )
